@@ -16,7 +16,24 @@ pub fn run() {
     let minimized_flag = args.iter().any(|arg| arg == "--minimized");
     let should_start_minimized = start_minimized || minimized_flag;
 
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+
+    // Must be the first plugin registered. A second launch exits and hands its
+    // arguments to the running instance, which shows its window instead.
+    #[cfg(not(target_os = "macos"))]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+        // An autostart launch while already running stays in the tray.
+        if args.iter().any(|arg| arg == "--minimized") {
+            return;
+        }
+        if let Some(window) = app.get_webview_window("main") {
+            window.show().ok();
+            window.unminimize().ok();
+            window.set_focus().ok();
+        }
+    }));
+
+    builder
         .plugin(tauri_plugin_autostart::init(
             MacosLauncher::LaunchAgent,
             Some(vec!["--minimized"]),
